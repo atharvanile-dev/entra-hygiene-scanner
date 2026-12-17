@@ -1,0 +1,6 @@
+.env
+*.pem
+*.pfx
+reports/
+__pycache__/
+.venv/
