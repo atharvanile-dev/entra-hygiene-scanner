@@ -13,6 +13,7 @@ Usage:
   python scanner.py                 # scan the tenant configured in .env
   python scanner.py --days 60       # change the expiry window
   python scanner.py --sample        # run offline against samples/tenant.json
+  AUTH_MODE=azcli python scanner.py # use the Azure CLI / GitHub OIDC sign-in
 """
 import argparse
 import datetime as dt
@@ -71,7 +72,24 @@ def cert_thumbprint(cert_pem: bytes) -> str:
 
 
 def get_token() -> str:
-    """Client credentials flow with a certificate, via MSAL."""
+    """Get a Microsoft Graph token.
+
+    AUTH_MODE=azcli : reuse the Azure CLI sign-in (in CI this is the OIDC /
+                      workload identity federation login, so no secret exists).
+    default         : client credentials flow with a certificate, via MSAL.
+    """
+    if os.environ.get("AUTH_MODE") == "azcli":
+        import subprocess
+
+        result = subprocess.run(
+            ["az", "account", "get-access-token", "--resource-type", "ms-graph",
+             "--query", "accessToken", "-o", "tsv"],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            sys.exit(f"Azure CLI token request failed: {result.stderr.strip()}")
+        return result.stdout.strip()
+
     import msal
 
     tenant = os.environ["TENANT_ID"]

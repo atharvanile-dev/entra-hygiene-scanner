@@ -4,3 +4,10 @@
 reports/
 __pycache__/
 .venv/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

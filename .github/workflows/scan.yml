@@ -1,0 +1,86 @@
+# Nightly Entra hygiene scan with NO stored secrets.
+#
+# The job asks GitHub for an OIDC token, and Entra ID exchanges it for an
+# access token because a federated credential trusts exactly this repo and the
+# "scan" environment. Nothing to leak, nothing to rotate.
+name: entra-hygiene-scan
+
+on:
+  schedule:
+    - cron: "40 2 * * *" # 08:10 IST daily
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Expiry window in days
+        default: "30"
+
+permissions:
+  id-token: write # lets the job request a GitHub OIDC token
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment: scan # must match the federated credential subject
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Sign in to Azure with OIDC (workload identity federation)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read alert webhook from Key Vault
+        id: kv
+        run: |
+          url=$(az keyvault secret show --vault-name "${{ vars.KEY_VAULT_NAME }}" \
+                --name alert-webhook-url --query value -o tsv)
+          echo "::add-mask::$url"
+          echo "webhook=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Run scanner
+        id: scan
+        env:
+          AUTH_MODE: azcli # Graph token comes from the OIDC sign-in above
+        run: |
+          set +e
+          python scanner.py --days "${{ inputs.days || '30' }}" | tee summary.txt
+          echo "exit=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Job summary
+        if: always()
+        run: |
+          echo '### Entra hygiene scan' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat summary.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: entra-hygiene-report
+          path: reports/
+          retention-days: 30
+
+      - name: Send alert
+        if: steps.scan.outputs.exit == '1' && startsWith(steps.kv.outputs.webhook, 'https://')
+        env:
+          WEBHOOK: ${{ steps.kv.outputs.webhook }}
+        run: |
+          text=$(head -c 3500 summary.txt | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')
+          curl -sS -X POST -H 'Content-Type: application/json' \
+            -d "{\"text\": $text, \"content\": $text}" "$WEBHOOK" > /dev/null
+
+      - name: Fail the run when findings exist
+        if: steps.scan.outputs.exit != '0'
+        run: |
+          echo "::error::Entra hygiene findings detected, see the job summary and report artifact."
+          exit 1
