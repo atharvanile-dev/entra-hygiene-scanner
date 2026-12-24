@@ -31,7 +31,7 @@ variable "alert_webhook_url" {
 variable "tags" {
   description = "Tags applied to Azure resources"
   type        = map(string)
-  default     = {
+  default = {
     project = "entra-hygiene-scanner"
     owner   = "atharvanile-dev"
     env     = "lab"
