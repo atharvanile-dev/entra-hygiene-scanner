@@ -4,9 +4,9 @@ variable "subscription_id" {
 }
 
 variable "github_repo" {
-  description = "GitHub repository in owner/name form"
+  description = "Repository as it appears in GitHub's OIDC subject claim. GitHub uses the ID-based form owner@ownerId/repo@repoId, so a deleted and re-created repo with the same name cannot reuse this trust."
   type        = string
-  default     = "atharvanile-dev/entra-hygiene-scanner"
+  default     = "atharvanile-dev@358728589/entra-hygiene-scanner@1500861956"
 }
 
 variable "github_environment" {

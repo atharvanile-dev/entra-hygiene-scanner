@@ -60,7 +60,7 @@ jobs:
         run: |
           echo '### Entra hygiene scan' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat summary.txt >> "$GITHUB_STEP_SUMMARY"
+          cat summary.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "Scan did not run; check the sign-in step." >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -69,6 +69,7 @@ jobs:
           name: entra-hygiene-report
           path: reports/
           retention-days: 30
+          if-no-files-found: ignore
 
       - name: Send alert
         if: steps.scan.outputs.exit == '1' && startsWith(steps.kv.outputs.webhook, 'https://')

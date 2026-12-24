@@ -73,6 +73,7 @@ resource "azuread_app_role_assignment" "graph_read" {
 # Workload identity federation: GitHub's OIDC token for this repo + environment
 # is exchanged for an Entra token. Nothing secret is stored anywhere.
 resource "azuread_application_federated_identity_credential" "github" {
+  #checkov:skip=CKV_AZURE_249:False positive. Subject is pinned to one repo and environment using GitHub's ID-based format (owner@id/repo@id), which this rule's regex does not yet recognise. No wildcards.
   application_id = azuread_application.ci.id
   display_name   = "github-${var.github_environment}"
   description    = "GitHub Actions, ${var.github_repo}, environment ${var.github_environment}"
